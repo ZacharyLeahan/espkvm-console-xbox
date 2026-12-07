@@ -24,6 +24,7 @@ import MediaPanel from "./components/MediaPanel.vue";
 import PowerWidget from "./components/PowerWidget.vue";
 import SettingsPanel from "./components/SettingsPanel.vue";
 import VideoWidget from "./components/VideoWidget.vue";
+import { controllerLabel, virtualUsbLabel } from "./input/controllers";
 import ControllerStrip from "./components/ControllerStrip.vue";
 import AudioWidget from "./components/AudioWidget.vue";
 import ToastHost from "./components/ToastHost.vue";
@@ -947,6 +948,12 @@ async function copyAddr(value: string) {
   }
 }
 
+const controllerUpdates = computed(() => (input.controllers.value ?? []).flatMap(row => {
+  const label = virtualUsbLabel(row, input.controllerAge.value, input.connection.value === "open");
+  return label ? [`P${row.player} - ${label}`] : [];
+}));
+const p1Wifi = computed(() => input.controllers.value?.[0]?.transport === "wifi"
+  ? input.controllers.value[0] : null);
 const conns = computed<Conn[]>(() => {
   const list: Conn[] = [
     {
@@ -964,14 +971,18 @@ const conns = computed<Conn[]>(() => {
          bus means the target is there and has stopped listening, which a
          re-plug fixes; a dead one means its port has no power, which nothing on
          this end can reach. */
-      title: !input.target.value.known
+      title: p1Wifi.value
+        ? "Player 1 - " + controllerLabel(p1Wifi.value, input.connection.value === "open" && input.controllerAge.value < 3000, input.controllerAge.value)
+        : !input.target.value.known
         ? "USB - control channel down"
         : input.target.value.attached
           ? input.controllers.value ? "Player 1 - Xbox USB configured" : "USB - the target sees the keyboard and mouse"
           : input.target.value.busAlive
             ? "USB - the target is not taking the keyboard"
             : "USB - no power on the target's port",
-      state: input.target.value.attached ? "on" : "off",
+      state: p1Wifi.value
+        ? (input.connection.value === "open" && input.controllerAge.value < 3000 && p1Wifi.value.connection === 2 ? "on" : "off")
+        : input.target.value.attached ? "on" : "off",
     },
     {
       id: "sd",
@@ -1540,7 +1551,7 @@ const LED_BITS: Array<[number, string]> = [
         <span :class="['dot', online ? 'dot-ok' : 'dot-bad']" />
         {{ online ? "Online" : "Unreachable" }}
       </span>
-      <ControllerStrip v-if="input.controllers.value" :players="input.controllers.value" :connected="input.connection.value === 'open'" @inspect="engaged = false" />
+      <ControllerStrip v-if="input.controllers.value" :players="input.controllers.value" :elapsed-ms="input.controllerAge.value" :connected="input.connection.value === 'open'" @inspect="engaged = false" />
       <AudioWidget v-if="online" />
       <VideoWidget
         v-if="online"
@@ -1651,6 +1662,9 @@ const LED_BITS: Array<[number, string]> = [
         @pointerdown="nudgeEngage"
       >
         <div class="stage-view">
+          <div v-if="controllerUpdates.length" class="controller-video-status" role="status">
+            <span v-for="message in controllerUpdates" :key="message">{{ message }}</span>
+          </div>
           <ScreenView
             :status="status"
             :engaged="engaged"
@@ -1837,7 +1851,8 @@ const LED_BITS: Array<[number, string]> = [
                 </template>
               </template>
 
-              <template v-if="isUsbPill">
+              <p v-if="isUsbPill && p1Wifi" class="conn-note">Player 1 uses its paired Wi-Fi receiver.</p>
+              <template v-else-if="isUsbPill">
                 <p v-if="input.target.value.known && !input.target.value.busAlive" class="conn-note">
                   There is no live USB bus on the target's side: its port has no
                   power, or the cable is out. Re-plugging from here cannot reach

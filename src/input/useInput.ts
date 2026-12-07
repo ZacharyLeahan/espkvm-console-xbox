@@ -8,7 +8,7 @@ import type { ControllerStatus } from "./controllers";
  * pointer mode.
  */
 
-import { onScopeDispose, ref, watchEffect, type Ref } from "vue";
+import { computed, onScopeDispose, ref, watchEffect, type Ref } from "vue";
 
 import {
   ABS_MAX,
@@ -41,6 +41,10 @@ const MAX_KEYS = 6;
 
 export function useInput(opts: InputOptions) {
   const controllers = ref<ControllerStatus[] | null>(null);
+  const receivedAt = ref(0), now = ref(Date.now());
+  let statusClock: ReturnType<typeof setInterval> | undefined;
+  const controllerAge = computed(() => Math.max(0, now.value - receivedAt.value));
+  onScopeDispose(() => clearInterval(statusClock));
   const target = ref<TargetState>({ attached: false, busAlive: false, leds: 0, known: false });
   const connection = ref<ConnectionState>("connecting");
   /* Who holds the single control session. Assume it is ours until the device
@@ -54,10 +58,15 @@ export function useInput(opts: InputOptions) {
   let buttonsHeld = 0;
 
   const control = new Control({
-    onControllers: rows => { controllers.value = rows; },
+    onControllers: rows => {
+      receivedAt.value = now.value = Date.now();
+      controllers.value = rows;
+      statusClock ??= setInterval(() => { now.value = Date.now(); }, 250);
+    },
     onTarget: (t) => (target.value = t),
     onConnection: (c) => {
       connection.value = c;
+      if (c !== "open") receivedAt.value = 0;
       /* A fresh connection means the device is back: whatever it was last heard
          saying about updating itself is over. Without this the restart notice
          outlived the restart and sat over the sign-in page for good. */
@@ -302,5 +311,5 @@ export function useInput(opts: InputOptions) {
     control.mouseAbsolute(0, p.x, p.y);
   }
 
-  return { controllers, target, connection, controlState, updateState, control, engageFromPointer };
+  return { controllers, controllerAge, target, connection, controlState, updateState, control, engageFromPointer };
 }

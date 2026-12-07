@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { decodeControllers, controllerLabel, type ControllerStatus } from '../src/input/controllers';
+import { decodeControllers, controllerLabel, virtualUsbLabel, type ControllerStatus } from '../src/input/controllers';
 const rows = (): ControllerStatus[] => Array.from({ length: 4 }, (_, i) => ({ player: i+1, configured: true, seen: true, connection: 2, ip: '192.168.1.242', held: '-', beaconAgeMs: 50, diagnosticAgeMs: 100, activityAgeMs: -1, completionAgeMs: 100, sent: 10, sendErrors: 0 }));
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 test('older receivers may omit USB completion counters', () => { assert.deepEqual(decodeControllers(encode(rows())), rows()); });
@@ -20,4 +20,19 @@ test('reject malformed, duplicate-player and unbounded status packets', () => {
  const invalid=rows();invalid[0].connection=7;assert.equal(decodeControllers(encode(invalid)),null);
  assert.equal(decodeControllers(new Uint8Array(8193)),null);
  assert.equal(decodeControllers(encode(rows().slice(1))),null);
+});
+
+test('only fresh Wi-Fi telemetry shows virtual unplug or reattachment', () => {
+  const r = rows()[1];
+  r.connection = 1; r.virtualUsb = 'unplugged';
+  assert.equal(controllerLabel(r,true), 'Virtually unplugged');
+  assert.equal(virtualUsbLabel(r,3000,true), '');
+  assert.equal(virtualUsbLabel(r,0,false), '');
+  r.virtualUsb = 'reattaching';
+  assert.equal(controllerLabel(r,true), 'Reconnecting to Xbox');
+  r.beaconAgeMs = 3900;
+  assert.equal(controllerLabel(r,true,100), 'Status stale');
+  r.transport = 'direct';
+  assert.equal(virtualUsbLabel(r,0,true), '');
+  assert.equal(decodeControllers(encode([{...r,virtualUsb:'other'},...rows().slice(1)])),null);
 });

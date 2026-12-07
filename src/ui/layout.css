@@ -129,6 +129,20 @@
 
 /* The picture and everything drawn over it. Its own box, so "centred" means
    centred on the picture even when a pinned panel has taken part of the stage. */
+.controller-video-status {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: white;
+  background: #17191deb;
+  font-size: 12px;
+  pointer-events: none;
+}
 .stage-view {
   position: relative;
   flex: 1;
